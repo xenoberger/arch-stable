@@ -322,6 +322,54 @@ reboot
 If the login screen doesn't appear, press Ctrl+Alt+F3 for a console, or boot the **pre** snapshot of
 this transaction from GRUB.
 
+### 3.4 Optional: Plymouth boot splash
+
+This only changes how booting looks, and it adds one more thing that can fail (see
+[Traps](#9-traps)). GRUB still asks for the passphrase in its own text prompt, before Plymouth starts.
+The key embedded in [2.6](#26-initramfs) means there is no second prompt.
+
+```bash
+pacman -S plymouth
+```
+
+In `/etc/mkinitcpio.conf`, add `plymouth` after `systemd` and before `sd-encrypt`:
+
+```bash
+HOOKS=(base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck sd-volatile)
+```
+
+In `/etc/default/grub`, add `splash` to what is already there:
+
+```bash
+GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet splash"
+```
+
+In `/etc/default/grub-btrfs/config`, turn it off for snapshots, which otherwise inherit `splash`. A
+Plymouth problem then can't block a recovery boot:
+
+```bash
+GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay plymouth.enable=0"
+```
+
+Then:
+
+```bash
+mkinitcpio -P
+grub-mkconfig -o /boot/grub/grub.cfg
+reboot
+```
+
+The default theme, `bgrt`, shows the firmware's logo and needs no setup. Once it boots well, take a
+snapshot:
+
+```bash
+snapper -c root create --description "with plymouth" --userdata important=yes
+```
+
+**To remove it**, take `plymouth` out of `HOOKS` and `splash` out of `/etc/default/grub`, run the
+`mkinitcpio` and `grub-mkconfig` commands again, and only then `pacman -Rns plymouth`. In the other
+order, `HOOKS` names a hook that no longer exists.
+
 ## 4. Rehearse a rollback
 
 An untested rollback is a guess. Do this before you rely on the machine.
@@ -517,6 +565,7 @@ Start with the smallest fix:
 | Problem | Try |
 |---|---|
 | Hardware or boot trouble after a kernel update | Boot `linux-lts` from GRUB's "Advanced options" menu |
+| Black screen after the Plymouth splash | In GRUB press `e`, add `plymouth.enable=0` to the end of the `linux` line and press Ctrl+X. If that helps, [remove Plymouth](#34-optional-plymouth-boot-splash) |
 | One package misbehaves | `pacman -U /var/cache/pacman/pkg/<old-version>.pkg.tar.zst` |
 | The package isn't in the cache | [Arch Linux Archive](https://archive.archlinux.org/) |
 | One config file is wrong | Copy it from `/.snapshots/<N>/snapshot/etc/...` |
@@ -563,6 +612,7 @@ cryptsetup luksHeaderBackup /dev/nvme0n1p2 --header-backup-file luks-header.img
 | Snapshots from before `sd-volatile` | They have the old initramfs, so boot read-only | Take a new one after changing hooks |
 | `GRUB_SAVEDEFAULT` with `/boot` on btrfs | "sparse file not allowed"; GRUB can't save its state on LUKS | Leave it off |
 | Expecting a fallback initramfs | New installs no longer build one | Keep `linux-lts` |
+| Plymouth hangs when it should quit | It keeps the GPU, and the login screen stays black | Leave it out, or boot with `plymouth.enable=0` |
 
 **Rollback**
 
@@ -669,6 +719,9 @@ The ArchWiki was read through search excerpts, since it blocks automated fetches
   [swapfiles](https://btrfs.readthedocs.io/en/latest/Swapfile.html)
 - Arch packages: [plasma-meta](https://archlinux.org/packages/extra/any/plasma-meta/),
   [plasma-login-manager](https://archlinux.org/packages/extra/x86_64/plasma-login-manager/)
+- Plymouth: [ArchWiki](https://wiki.archlinux.org/title/Plymouth),
+  [package](https://archlinux.org/packages/extra/x86_64/plymouth/),
+  [KDE bug 525843, the black login screen](https://www.mail-archive.com/kde-bugs-dist@kde.org/msg1211469.html)
 - yay: [README](https://github.com/Jguer/yay) and [manual](https://github.com/Jguer/yay/blob/next/doc/yay.8)
 - [GRUB environment block](https://www.gnu.org/software/grub/manual/grub/html_node/Environment-block.html)
 - [Forum: the ESP-on-`/boot` failure](https://bbs.archlinux.org/viewtopic.php?id=286308)
