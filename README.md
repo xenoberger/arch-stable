@@ -189,8 +189,11 @@ Leave `GRUB_SAVEDEFAULT` off (see [Traps](#9-traps)).
 In `/etc/default/grub-btrfs/config`, so read-only snapshots boot properly:
 
 ```bash
-GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay"
+GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay systemd.mask=systemd-remount-fs.service"
 ```
+
+The mask skips a service that would try to apply fstab's btrfs options to the overlay and show a
+harmless `[FAILED]`. Normal boots still run it.
 
 Then:
 
@@ -348,7 +351,7 @@ In `/etc/default/grub-btrfs/config`, turn it off for snapshots, which otherwise 
 Plymouth problem then can't block a recovery boot:
 
 ```bash
-GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay plymouth.enable=0"
+GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay systemd.mask=systemd-remount-fs.service plymouth.enable=0"
 ```
 
 Then:
@@ -383,6 +386,7 @@ An untested rollback is a guess. Do this before you rely on the machine.
    findmnt /                           # an overlay
    ls -d "/usr/lib/modules/$(uname -r)"    # must exist
    pacman -Q cowsay                    # must say "not found"
+   systemctl --failed                  # should list nothing
    ```
 
 5. Do the full rollback with the script in [section 5](#5-roll-back), reboot normally, and check again.
@@ -566,6 +570,7 @@ Start with the smallest fix:
 |---|---|
 | Hardware or boot trouble after a kernel update | Boot `linux-lts` from GRUB's "Advanced options" menu |
 | Black screen after the Plymouth splash | In GRUB press `e`, add `plymouth.enable=0` to the end of the `linux` line and press Ctrl+X. If that helps, [remove Plymouth](#34-optional-plymouth-boot-splash) |
+| `Failed to start Remount Root and Kernel File Systems` when booting a snapshot | Harmless. Boot normally, add the `systemd.mask=` parameter from [2.7](#27-grub) and run `grub-mkconfig -o /boot/grub/grub.cfg`. This fixes existing snapshots too |
 | One package misbehaves | `pacman -U /var/cache/pacman/pkg/<old-version>.pkg.tar.zst` |
 | The package isn't in the cache | [Arch Linux Archive](https://archive.archlinux.org/) |
 | One config file is wrong | Copy it from `/.snapshots/<N>/snapshot/etc/...` |
